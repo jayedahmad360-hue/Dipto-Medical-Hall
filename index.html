@@ -14,7 +14,7 @@ main{max-width:760px;margin:auto;padding:15px}.stats{display:grid;grid-template-
 .green{color:#16834e}.amber{color:#b77908}.red{color:#c12e2e}.blue{color:#2563ad}
 h2{font-size:18px;margin:4px 0 12px}.panel{margin-bottom:14px}
 label{font-size:13px;color:#59675e;display:block;margin:10px 0 5px}
-input{width:100%;padding:12px;border:1px solid #d8e1da;border-radius:10px;font:inherit;background:#fff}
+input,select{width:100%;padding:12px;border:1px solid #d8e1da;border-radius:10px;font:inherit;background:#fff}
 button{border:0;border-radius:10px;padding:12px 14px;background:#176b45;color:#fff;font:inherit;font-weight:650;cursor:pointer}
 button.secondary{background:#e8f2ec;color:#176b45}button.danger{background:#fff0f0;color:#b42323}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.actions button{flex:1}
@@ -34,14 +34,14 @@ button.secondary{background:#e8f2ec;color:#176b45}button.danger{background:#fff0
 <div class="stat"><b id="safe" class="green">0</b><span>এখনো মেয়াদ আছে</span></div>
 </section>
 <section class="panel">
-<h2>＋ নতুন ওষুধ যোগ করুন</h2>
+<h2 id="formTitle">＋ নতুন ওষুধ যোগ করুন</h2>
 <form id="medForm">
 <label>ওষুধের নাম *</label><input id="name" required placeholder="যেমন: Napa 500 mg">
 <label>কোম্পানির নাম</label><input id="company" placeholder="যেমন: Beximco">
 <label>ব্যাচ নম্বর</label><input id="batch" placeholder="Batch No.">
 <label>পরিমাণ</label><input id="qty" placeholder="যেমন: ১০০ পিস">
 <label>মেয়াদ শেষ হওয়ার তারিখ *</label><input id="expiry" type="date" required>
-<div class="actions"><button type="submit">ওষুধ সংরক্ষণ করুন</button></div>
+<div class="actions"><button type="submit" id="saveBtn">ওষুধ সংরক্ষণ করুন</button><button type="button" class="secondary" id="cancelEdit" style="display:none">এডিট বাতিল</button></div>
 </form>
 </section>
 <section class="panel">
@@ -53,15 +53,23 @@ button.secondary{background:#e8f2ec;color:#176b45}button.danger{background:#fff0
 <section class="panel">
 <h2>📦 ওষুধের তালিকা</h2>
 <input id="search" placeholder="ওষুধের নাম দিয়ে খুঁজুন…" style="margin-bottom:10px">
+<label>ওষুধের মেয়াদ অনুযায়ী তালিকা</label>
+<select id="filter">
+<option value="all">সব ওষুধ</option>
+<option value="expired">মেয়াদ উত্তীর্ণ</option>
+<option value="month">১ মাসের মধ্যে</option>
+<option value="five">৫ মাসের মধ্যে</option>
+<option value="safe">মেয়াদ ঠিক আছে</option>
+</select>
 <div id="list"></div>
 <div class="actions"><button class="secondary" id="export">ডেটা ব্যাকআপ ডাউনলোড</button><button class="secondary" id="importBtn">ব্যাকআপ ফিরিয়ে আনুন</button><input id="importFile" type="file" accept="application/json" hidden></div>
 <p class="muted">ডেটা এই ফোনের ব্রাউজারেই সংরক্ষিত থাকবে। ব্রাউজারের ডেটা মুছে ফেললে তথ্য হারাতে পারে—নিয়মিত ব্যাকআপ রাখুন।</p>
 </section>
 <section class="panel"><h2>✉️ ইমেইল নোটিফিকেশন</h2><p class="muted">স্বয়ংক্রিয় ইমেইল পাঠাতে একটি ইমেইল সার্ভিস/ব্যাকএন্ড সংযোগ প্রয়োজন। এই অফলাইন সংস্করণ নিজে থেকে Gmail পাঠাতে পারে না।</p><label>আপনার ইমেইল (ঐচ্ছিক)</label><input id="email" type="email" placeholder="name@example.com"><p class="muted">ইমেইল ঠিকানা এখানে লিখলে শুধু এই ডিভাইসে থাকবে; এখনো স্বয়ংক্রিয় ইমেইল পাঠানো হবে না।</p></section>
-<footer class="muted" style="text-align:center;padding:10px">Dipto Medical Hall • Expiry alert: ৫ মাস আগে</footer>
+<footer class="muted" style="text-align:center;padding:10px">Dipto Medical Hall • Expiry alert: ৫ মাস আগে<br>Developed &amp; Maintained By Jayed Ahmad<br>jayedahmad360@gmail.com</footer>
 </main><div id="toast"></div>
 <script>
-const KEY='dipto-expiry-v1';let meds=JSON.parse(localStorage.getItem(KEY)||'[]');
+const KEY='dipto-expiry-v1';let meds=JSON.parse(localStorage.getItem(KEY)||'[]');let editingId=null;
 const $=id=>document.getElementById(id);
 const today=()=>{let d=new Date();d.setHours(0,0,0,0);return d};
 const dateObj=s=>new Date(s+'T00:00:00');
@@ -73,17 +81,26 @@ function render(){
  $('total').textContent=meds.length;$('expired').textContent=meds.filter(m=>days(today(),dateObj(m.expiry))<0).length;
  $('soon').textContent=meds.filter(m=>{let n=days(today(),dateObj(m.expiry));return n>=0&&n<=150}).length;
  $('safe').textContent=meds.filter(m=>days(today(),dateObj(m.expiry))>150).length;
- let q=$('search').value.toLowerCase();let arr=meds.filter(m=>(m.name+' '+m.company+' '+m.batch).toLowerCase().includes(q)).sort((a,b)=>a.expiry.localeCompare(b.expiry));
- $('list').innerHTML=arr.length?arr.map(m=>{let [t,c]=status(m);return `<div class="item"><div><strong>${esc(m.name)}</strong><small>${esc(m.company||'কোম্পানি উল্লেখ নেই')} • ${esc(m.qty||'পরিমাণ নেই')}<br>Batch: ${esc(m.batch||'—')} • Exp: ${m.expiry}</small></div><div style="text-align:right"><span class="tag ${c}">${t}</span><br><button class="danger" style="padding:6px 9px;margin-top:8px;font-size:12px" onclick="removeMed('${m.id}')">মুছুন</button></div></div>`}).join(''):'<div class="empty">এখনো কোনো ওষুধ যোগ করা হয়নি</div>';
+ let q=$('search').value.toLowerCase(),f=$('filter').value;
+ let arr=meds.filter(m=>{
+  let n=days(today(),dateObj(m.expiry));
+  let match=(m.name+' '+m.company+' '+m.batch).toLowerCase().includes(q);
+  let category=f==='expired'?n<0:f==='month'?n>=0&&n<=30:f==='five'?n>=0&&n<=150:f==='safe'?n>150:true;
+  return match&&category;
+ }).sort((a,b)=>a.expiry.localeCompare(b.expiry));
+ $('list').innerHTML=arr.length?arr.map(m=>{let [t,c]=status(m);return `<div class="item"><div style="min-width:0"><strong>${esc(m.name)}</strong><small>${esc(m.company||'কোম্পানি উল্লেখ নেই')} • ${esc(m.qty||'পরিমাণ নেই')}<br>Batch: ${esc(m.batch||'—')} • Exp: ${m.expiry}</small></div><div style="text-align:right;flex-shrink:0"><span class="tag ${c}">${t}</span><div class="actions" style="margin-top:8px"><button class="secondary" style="padding:6px 9px;font-size:12px" onclick="editMed('${m.id}')">এডিট</button><button class="danger" style="padding:6px 9px;font-size:12px" onclick="removeMed('${m.id}')">মুছুন</button></div></div></div>`}).join(''):'<div class="empty">এই ফিল্টারে কোনো ওষুধ পাওয়া যায়নি</div>';
 }
-function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-window.removeMed=id=>{if(confirm('এই ওষুধটি মুছে ফেলবেন?')){meds=meds.filter(m=>m.id!==id);save()}};
-$('medForm').addEventListener('submit',e=>{e.preventDefault();meds.push({id:Date.now().toString(),name:$('name').value.trim(),company:$('company').value.trim(),batch:$('batch').value.trim(),qty:$('qty').value.trim(),expiry:$('expiry').value,alerted:false});e.target.reset();save();toast('ওষুধ সংরক্ষণ হয়েছে')});
-$('search').addEventListener('input',render);
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+window.editMed=id=>{let m=meds.find(x=>x.id===id);if(!m)return;editingId=id;$('name').value=m.name;$('company').value=m.company||'';$('batch').value=m.batch||'';$('qty').value=m.qty||'';$('expiry').value=m.expiry;$('formTitle').textContent='✏️ ওষুধের তথ্য এডিট করুন';$('saveBtn').textContent='পরিবর্তন সংরক্ষণ করুন';$('cancelEdit').style.display='block';window.scrollTo({top:0,behavior:'smooth'})};
+window.removeMed=id=>{if(confirm('এই ওষুধটি মুছে ফেলবেন?')){meds=meds.filter(m=>m.id!==id);save();toast('ওষুধ মুছে ফেলা হয়েছে')}};
+function resetForm(){$('medForm').reset();editingId=null;$('formTitle').textContent='＋ নতুন ওষুধ যোগ করুন';$('saveBtn').textContent='ওষুধ সংরক্ষণ করুন';$('cancelEdit').style.display='none'}
+$('cancelEdit').onclick=resetForm;
+$('medForm').addEventListener('submit',e=>{e.preventDefault();let data={name:$('name').value.trim(),company:$('company').value.trim(),batch:$('batch').value.trim(),qty:$('qty').value.trim(),expiry:$('expiry').value};if(editingId){let i=meds.findIndex(m=>m.id===editingId);if(i>=0)meds[i]={...meds[i],...data};toast('পরিবর্তন সংরক্ষণ হয়েছে')}else{meds.push({id:Date.now().toString(),...data,alerted:false});toast('ওষুধ সংরক্ষণ হয়েছে')}resetForm();save()});
+$('search').addEventListener('input',render);$('filter').addEventListener('change',render);
 async function notify(title,body){if(!('Notification'in window)){toast('এই ব্রাউজারে নোটিফিকেশন সমর্থিত নয়');return}if(Notification.permission==='granted'){new Notification(title,{body,icon:'icon.svg'})}else toast('নোটিফিকেশনের অনুমতি দিন')}
-$('enable').onclick=async()=>{if(!('Notification'in window)){toast('এই ব্রাউজারে নোটিফিকেশন নেই');return}let p=await Notification.requestPermission();$('notifyStatus').textContent='অনুমতি: '+p; if(p==='granted')notify('Dipto Medical Hall','Expiry alert চালু হয়েছে')};
+$('enable').onclick=async()=>{if(!('Notification'in window)){toast('এই ব্রাউজারে নোটিফিকেশন নেই');return}let p=await Notification.requestPermission();$('notifyStatus').textContent='অনুমতি: '+p;if(p==='granted')notify('Dipto Medical Hall','Expiry alert চালু হয়েছে')};
 $('test').onclick=()=>notify('Dipto Medical Hall','এটি একটি পরীক্ষামূলক নোটিফিকেশন।');
-function checkAlerts(){let now=today(),changed=false;meds.forEach(m=>{let exp=dateObj(m.expiry),alertDate=new Date(exp);alertDate.setMonth(alertDate.getMonth()-5);alertDate.setHours(0,0,0,0);let key='dipto-alert-'+m.id;if(now>=alertDate&&now<=exp&&!localStorage.getItem(key)){notify('ওষুধের মেয়াদ সতর্কতা',m.name+' — মেয়াদ শেষ: '+m.expiry);localStorage.setItem(key,'1')}})}
+function checkAlerts(){let now=today();meds.forEach(m=>{let exp=dateObj(m.expiry),alertDate=new Date(exp);alertDate.setMonth(alertDate.getMonth()-5);alertDate.setHours(0,0,0,0);let k='dipto-alert-'+m.id;if(now>=alertDate&&now<=exp&&!localStorage.getItem(k)){notify('ওষুধের মেয়াদ সতর্কতা',m.name+' — মেয়াদ শেষ: '+m.expiry);localStorage.setItem(k,'1')}})}
 $('export').onclick=()=>{let blob=new Blob([JSON.stringify(meds,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='dipto-medicine-backup.json';a.click();URL.revokeObjectURL(a.href)};
 $('importBtn').onclick=()=>$('importFile').click();$('importFile').onchange=async e=>{try{let data=JSON.parse(await e.target.files[0].text());if(!Array.isArray(data))throw 0;meds=data;save();toast('ব্যাকআপ ফিরিয়ে আনা হয়েছে')}catch{toast('ফাইলটি সঠিক ব্যাকআপ নয়')}};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
