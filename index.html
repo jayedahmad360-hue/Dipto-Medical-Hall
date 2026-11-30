@@ -21,6 +21,7 @@ button.secondary{background:#e8f2ec;color:#176b45}button.danger{background:#fff0
 .item{border:1px solid #e5ebe6;border-radius:12px;padding:12px;margin:9px 0;display:flex;gap:10px;justify-content:space-between;align-items:center}
 .item strong{display:block}.item small{display:block;color:#69766e;margin-top:3px}.tag{font-size:11px;padding:4px 8px;border-radius:20px;background:#eaf5ed;color:#176b45;white-space:nowrap}
 .tag.warn{background:#fff4d9;color:#946000}.tag.bad{background:#ffe8e8;color:#b42323}
+.tag.new{background:#e6f0ff;color:#2059a5;margin-left:4px}
 .muted{color:#68766d;font-size:12px;line-height:1.5}.empty{text-align:center;padding:20px;color:#758078}
 #toast{position:fixed;bottom:15px;left:15px;right:15px;background:#20352a;color:white;padding:13px;border-radius:12px;display:none}
 </style></head>
@@ -34,7 +35,7 @@ button.secondary{background:#e8f2ec;color:#176b45}button.danger{background:#fff0
 <div class="stat"><b id="safe" class="green">0</b><span>এখনো মেয়াদ আছে</span></div>
 </section>
 <section class="panel">
-<h2 id="formTitle">＋ নতুন ওষুধ যোগ করুন</h2>
+<h2 id="formTitle">নতুন ওষুধ যোগ করুন</h2>
 <form id="medForm">
 <label>ওষুধের নাম *</label><input id="name" required placeholder="যেমন: Napa 500 mg">
 <label>কোম্পানির নাম</label><input id="company" placeholder="যেমন: Beximco">
@@ -53,6 +54,12 @@ button.secondary{background:#e8f2ec;color:#176b45}button.danger{background:#fff0
 <section class="panel">
 <h2>📦 ওষুধের তালিকা</h2>
 <input id="search" placeholder="ওষুধের নাম দিয়ে খুঁজুন…" style="margin-bottom:10px">
+<label>ওষুধের ধরন অনুযায়ী তালিকা</label>
+<select id="typeFilter">
+<option value="all">সব ওষুধ</option>
+<option value="new">🆕 নতুন ওষুধ</option>
+<option value="old">আগের ওষুধ</option>
+</select>
 <label>ওষুধের মেয়াদ অনুযায়ী তালিকা</label>
 <select id="filter">
 <option value="all">সব ওষুধ</option>
@@ -81,22 +88,23 @@ function render(){
  $('total').textContent=meds.length;$('expired').textContent=meds.filter(m=>days(today(),dateObj(m.expiry))<0).length;
  $('soon').textContent=meds.filter(m=>{let n=days(today(),dateObj(m.expiry));return n>=0&&n<=150}).length;
  $('safe').textContent=meds.filter(m=>days(today(),dateObj(m.expiry))>150).length;
- let q=$('search').value.toLowerCase(),f=$('filter').value;
+ let q=$('search').value.toLowerCase(),f=$('filter').value,tf=$('typeFilter').value;
  let arr=meds.filter(m=>{
   let n=days(today(),dateObj(m.expiry));
   let match=(m.name+' '+m.company+' '+m.batch).toLowerCase().includes(q);
   let category=f==='expired'?n<0:f==='month'?n>=0&&n<=30:f==='five'?n>=0&&n<=150:f==='safe'?n>150:true;
-  return match&&category;
+  let typeMatch=tf==='new'?m.isNew===true:tf==='old'?m.isNew!==true:true;
+   return match&&category&&typeMatch;
  }).sort((a,b)=>a.expiry.localeCompare(b.expiry));
- $('list').innerHTML=arr.length?arr.map(m=>{let [t,c]=status(m);return `<div class="item"><div style="min-width:0"><strong>${esc(m.name)}</strong><small>${esc(m.company||'কোম্পানি উল্লেখ নেই')} • ${esc(m.qty||'পরিমাণ নেই')}<br>Batch: ${esc(m.batch||'—')} • Exp: ${m.expiry}</small></div><div style="text-align:right;flex-shrink:0"><span class="tag ${c}">${t}</span><div class="actions" style="margin-top:8px"><button class="secondary" style="padding:6px 9px;font-size:12px" onclick="editMed('${m.id}')">এডিট</button><button class="danger" style="padding:6px 9px;font-size:12px" onclick="removeMed('${m.id}')">মুছুন</button></div></div></div>`}).join(''):'<div class="empty">এই ফিল্টারে কোনো ওষুধ পাওয়া যায়নি</div>';
+ $('list').innerHTML=arr.length?arr.map(m=>{let [t,c]=status(m);return `<div class="item"><div style="min-width:0"><strong>${esc(m.name)}${m.isNew===true?' <span class="tag new">নতুন ওষুধ</span>':' <span class="tag">আগের ওষুধ</span>'}</strong><small>${esc(m.company||'কোম্পানি উল্লেখ নেই')} • ${esc(m.qty||'পরিমাণ নেই')}<br>Batch: ${esc(m.batch||'—')} • Exp: ${m.expiry}</small></div><div style="text-align:right;flex-shrink:0"><span class="tag ${c}">${t}</span><div class="actions" style="margin-top:8px"><button class="secondary" style="padding:6px 9px;font-size:12px" onclick="editMed('${m.id}')">এডিট</button><button class="danger" style="padding:6px 9px;font-size:12px" onclick="removeMed('${m.id}')">মুছুন</button></div></div></div>`}).join(''):'<div class="empty">এই ফিল্টারে কোনো ওষুধ পাওয়া যায়নি</div>';
 }
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 window.editMed=id=>{let m=meds.find(x=>x.id===id);if(!m)return;editingId=id;$('name').value=m.name;$('company').value=m.company||'';$('batch').value=m.batch||'';$('qty').value=m.qty||'';$('expiry').value=m.expiry;$('formTitle').textContent='✏️ ওষুধের তথ্য এডিট করুন';$('saveBtn').textContent='পরিবর্তন সংরক্ষণ করুন';$('cancelEdit').style.display='block';window.scrollTo({top:0,behavior:'smooth'})};
 window.removeMed=id=>{if(confirm('এই ওষুধটি মুছে ফেলবেন?')){meds=meds.filter(m=>m.id!==id);save();toast('ওষুধ মুছে ফেলা হয়েছে')}};
-function resetForm(){$('medForm').reset();editingId=null;$('formTitle').textContent='＋ নতুন ওষুধ যোগ করুন';$('saveBtn').textContent='ওষুধ সংরক্ষণ করুন';$('cancelEdit').style.display='none'}
+function resetForm(){$('medForm').reset();editingId=null;$('formTitle').textContent='নতুন ওষুধ যোগ করুন';$('saveBtn').textContent='ওষুধ সংরক্ষণ করুন';$('cancelEdit').style.display='none'}
 $('cancelEdit').onclick=resetForm;
-$('medForm').addEventListener('submit',e=>{e.preventDefault();let data={name:$('name').value.trim(),company:$('company').value.trim(),batch:$('batch').value.trim(),qty:$('qty').value.trim(),expiry:$('expiry').value};if(editingId){let i=meds.findIndex(m=>m.id===editingId);if(i>=0)meds[i]={...meds[i],...data};toast('পরিবর্তন সংরক্ষণ হয়েছে')}else{meds.push({id:Date.now().toString(),...data,alerted:false});toast('ওষুধ সংরক্ষণ হয়েছে')}resetForm();save()});
-$('search').addEventListener('input',render);$('filter').addEventListener('change',render);
+$('medForm').addEventListener('submit',e=>{e.preventDefault();let data={name:$('name').value.trim(),company:$('company').value.trim(),batch:$('batch').value.trim(),qty:$('qty').value.trim(),expiry:$('expiry').value};if(editingId){let i=meds.findIndex(m=>m.id===editingId);if(i>=0)meds[i]={...meds[i],...data};toast('পরিবর্তন সংরক্ষণ হয়েছে')}else{meds.push({id:Date.now().toString(),...data,isNew:true,alerted:false});toast('নতুন ওষুধ সংরক্ষণ হয়েছে')}resetForm();save()});
+$('search').addEventListener('input',render);$('filter').addEventListener('change',render);$('typeFilter').addEventListener('change',render);
 async function notify(title,body){if(!('Notification'in window)){toast('এই ব্রাউজারে নোটিফিকেশন সমর্থিত নয়');return}if(Notification.permission==='granted'){new Notification(title,{body,icon:'icon.svg'})}else toast('নোটিফিকেশনের অনুমতি দিন')}
 $('enable').onclick=async()=>{if(!('Notification'in window)){toast('এই ব্রাউজারে নোটিফিকেশন নেই');return}let p=await Notification.requestPermission();$('notifyStatus').textContent='অনুমতি: '+p;if(p==='granted')notify('Dipto Medical Hall','Expiry alert চালু হয়েছে')};
 $('test').onclick=()=>notify('Dipto Medical Hall','এটি একটি পরীক্ষামূলক নোটিফিকেশন।');
